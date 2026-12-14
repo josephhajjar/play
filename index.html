@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Bankroll</title>
+<style>
+  body{margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;padding:24px;background:#14161b;color:#fff;font:18px/1.5 system-ui,sans-serif}
+  h1{margin:0 0 8px;font-size:clamp(48px,12vw,96px);font-style:italic;text-transform:uppercase;line-height:1}
+  p{margin:0;opacity:.75}
+</style>
+<h1>Bankroll</h1>
+<p id="s">Finding the game...</p>
+<script>
+// link.txt holds the game's address of the day. The server on the host's computer updates it each time it starts
+const say = t => document.getElementById('s').textContent = t;
+async function read() {
+  try {
+    const r = await fetch('https://api.github.com/repos/josephhajjar/play/contents/link.txt', { headers: { Accept: 'application/vnd.github.raw+json' }, cache: 'no-cache' });
+    if (r.ok) return await r.text();
+  } catch { }
+  return (await fetch('https://raw.githubusercontent.com/josephhajjar/play/main/link.txt', { cache: 'no-cache' })).text();
+}
+async function go() {
+  try {
+    const link = (await read()).trim();
+    if (/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(link) && (await fetch(link + '/lan', { cache: 'no-store' })).ok)
+      return location.replace(link + '/' + location.search);
+  } catch { }
+  say("The game is off right now. Keep this page open and you'll join when it starts.");
+  setTimeout(go, 20000);
+}
+go();
+</script>
+</html>
