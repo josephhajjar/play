@@ -5,14 +5,10 @@
   "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#14161b",
-  "theme_color": "#14161b",
+  "background_color": "#0b2a33",
+  "theme_color": "#0b2a33",
   "icons": [
-    {
-      "src": "icon.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    }
+    { "src": "logo-app.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "logo-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
