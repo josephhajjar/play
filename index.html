@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Bankroll">
 <meta name="theme-color" content="#0b2a33">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="logo-touch.png">
+<link rel="apple-touch-icon" href="logo-app.png">
 <link rel="icon" href="logo.svg">
 <meta name="robots" content="noindex">
 <title>Bankroll</title>
@@ -32,7 +32,8 @@ async function read() {
 }
 // Opened from a home-screen icon: keep the game inside this page, so the phone never shows a link bar
 // (a phone shows the bar again as soon as a home-screen app moves to another address)
-const app = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+// ?app does the same in a browser, so "Add to Home screen" saves this page, which keeps working when the game's address changes
+const app = /[?&]app\b/.test(location.search) || navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
 function open(link) {
   const f = document.createElement('iframe');
   f.id = 'g';
