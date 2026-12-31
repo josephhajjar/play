@@ -196,11 +196,10 @@ const Track = (() => {
 })();
 
 if (typeof importScripts === 'function') { // running as a worker: a picture in, a reading out
-  Look.load(self.READER_WEIGHTS); let q = null, cv = null, cx = null;
+  Look.load(self.READER_WEIGHTS); let q = null;
   onmessage = ({ data: m }) => {
     if (m.forget) { q = null; return; }
-    const b = m.pic; if (!cv || cv.width !== b.width || cv.height !== b.height) { cv = new OffscreenCanvas(b.width, b.height); cx = cv.getContext('2d', { willReadFrequently: true }); }
-    cx.drawImage(b, 0, 0); const F = { d: cx.getImageData(0, 0, b.width, b.height).data, w: b.width, h: b.height }; b.close();
+    const F = { d: new Uint8ClampedArray(m.buf), w: m.w, h: m.h };
     if (m.corners) q = m.corners; const r = Look.locate(F, q); q = r && r.q;
     postMessage({ q, w: F.w, h: F.h, read: q ? Look.read(F, q, { n: m.n }) : null });
   };

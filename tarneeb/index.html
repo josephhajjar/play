@@ -333,14 +333,21 @@ async function camOn(id) {
   catch (e) { $('cOn').disabled = false; setTimeout(() => { try { sessionStorage.removeItem('tarneebCam'); } catch {} camErr(e.name === 'NotFoundError' ? 'No camera was found on this device.' : e.name === 'NotReadableError' ? 'Another app is using the camera. Close it and try again.' : 'The camera is blocked. Allow the camera for this page in your browser, then try again.'); }, 1500); return; }
   try { sessionStorage.removeItem('tarneebCam'); } catch {}
   const me = cam = { stream, worker: null, track: null, lost: 0, n: 0 }; const v = $('vid'); v.srcObject = stream; stream.getVideoTracks()[0].onended = () => cam === me && camOff();
-  $('cOn').hidden = true; $('cOn').disabled = false; $('live').hidden = false; camSay('Getting ready…');
+  $('cOn').hidden = true; $('cOn').disabled = false; $('live').hidden = false; camSay('Starting the camera…'); v.muted = true; v.play()?.catch(() => {}); // Safari does not start a video that was hidden
   navigator.mediaDevices.enumerateDevices().then(d => { me.all = d.filter(x => x.kind === 'videoinput').map(x => x.deviceId); $('cNext').hidden = me.all.length < 2; }).catch(() => {});
+  if (!readerUrl) camSay('Loading the card reader…');
   try { readerUrl ||= URL.createObjectURL(new Blob(await Promise.all(['reader-weights.js', 'reader.js'].map(f => fetch(f).then(x => { if (!x.ok) throw 0; return x.text(); }))), { type: 'text/javascript' })); me.worker = new Worker(readerUrl); }
   catch { if (cam === me) { camOff(); camErr('The camera reader could not load. Reload the page to try again.'); } return; }
   if (cam !== me) return me.worker.terminate();
   keep(); const past = G.past; round(false); G.past = past; A.opt.dir = 'ccw'; me.track = Track.make((d, l) => Eng.auction(rules(), d, l)); draw();
-  const shoot = async () => { if (cam !== me) return; if (v.readyState < 2 || document.hidden) return setTimeout(shoot, 200); try { const pic = await createImageBitmap(v); me.at = Date.now(); me.worker.postMessage({ pic, n: me.track.state().hand.length }, [pic]); } catch { setTimeout(shoot, 300); } };
-  me.worker.onmessage = ({ data }) => { if (cam !== me) return; try { seen(me, data); } finally { setTimeout(shoot, Math.max(0, 130 - (Date.now() - me.at))); } };
+  // Plain canvas copy: works in every browser, unlike sending the video picture itself.
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true }); let wait = Date.now(), sent = 0;
+  const shoot = () => { if (cam !== me) return; if (document.hidden) { wait = Date.now(); return setTimeout(shoot, 300); }
+    if (v.readyState < 2 || !v.videoWidth) { if (v.paused) v.play()?.catch(() => {}); if (Date.now() - wait > 6000) camSay('The camera is on but sends no picture. Close other apps that use it, or press Stop camera and start again.'); return setTimeout(shoot, 200); }
+    try { const w = v.videoWidth, h = v.videoHeight; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } cx.drawImage(v, 0, 0, w, h); const d = cx.getImageData(0, 0, w, h).data; me.at = Date.now(); me.worker.postMessage({ buf: d.buffer, w, h, n: me.track.state().hand.length }, [d.buffer]);
+      if (!sent) { sent = 1; camSay('Looking for the phone…'); setTimeout(() => { if (cam === me && sent === 1) camSay('The first reading is slow on this device. Give it a little longer.'); }, 8000); } }
+    catch (e) { camSay('The camera picture could not be read (' + (e.name || e) + '). Trying again…'); setTimeout(shoot, 1000); } };
+  me.worker.onmessage = ({ data }) => { if (cam !== me) return; sent = 2; try { seen(me, data); } finally { setTimeout(shoot, Math.max(0, 130 - (Date.now() - me.at))); } };
   me.worker.onerror = e => { e.preventDefault(); if (cam === me) { camOff(); camErr('The camera reader stopped working. Start the camera again.'); } };
   shoot();
 }
