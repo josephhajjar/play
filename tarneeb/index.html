@@ -45,7 +45,7 @@ p{margin:6px 0;color:var(--dim)}
 .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:10px 0}
 #left{white-space:nowrap}.grid[hidden]{display:none}.grid .card{border:1.5px solid var(--line);min-height:50px}.grid .card.pick{background:var(--gold)}
 .hand .card{min-height:62px;border-color:#b9c8cd}
-dialog{border:0;border-radius:18px;background:var(--bg);color:var(--ink);padding:20px;width:min(400px,92vw)}dialog::backdrop{background:#0008}
+dialog input[type=number]{font:inherit;width:84px;height:44px;border:0;border-radius:12px;padding:0 12px;background:var(--soft,#8882);color:inherit}dialog{border:0;border-radius:18px;background:var(--bg);color:var(--ink);padding:20px;width:min(400px,92vw)}dialog::backdrop{background:#0008}
 label{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px}input[type=checkbox]{width:24px;height:24px;accent-color:var(--felt)}
 #cam{margin:0 0 14px}#cam[hidden],#cam [hidden]{display:none}#live{display:flex;gap:14px;align-items:center}#view{position:relative;flex:0 0 46%;border-radius:12px;overflow:hidden;background:#000;line-height:0}#view video{width:100%}#view svg{position:absolute;inset:0;width:100%;height:100%}#view polygon{fill:none;stroke:var(--gold);stroke-width:4;vector-effect:non-scaling-stroke}#live p{margin:0 0 8px;color:var(--ink)}
 @media(min-width:640px){.pickall{grid-template-columns:repeat(13,minmax(0,1fr))}.grid .card{font-size:17px}}
@@ -56,6 +56,9 @@ label{display:flex;justify-content:space-between;align-items:center;gap:12px;min
 <div id="live" hidden><div id="view"><video id="vid" autoplay playsinline muted></video><svg id="line" preserveAspectRatio="none"><polygon id="quad"/></svg></div><div><p id="cSay" aria-live="polite"></p><button id="cOff">Stop camera</button> <button id="cNext" hidden>Other camera</button></div></div></section><div id="say" aria-live="polite"></div><div id="act"></div></main>
 <dialog id="dlg"><h2>Settings</h2>
 <label>Play direction<select id="oDir"><option value="ccw">To the right</option><option value="cw">To the left</option></select></label>
+<label>The AI plays to win<select id="oAim"><option value="game">The game</option><option value="round">This round</option></select></label>
+<label>Score, us<input type="number" id="oUs" inputmode="numeric" min="-200" max="200"></label>
+<label>Score, them<input type="number" id="oThem" inputmode="numeric" min="-200" max="200"></label>
 <label>Play to<select id="oTarget"><option>31</option><option>41</option><option>51</option><option>61</option></select></label>
 <label>Each player bids only once<input type="checkbox" id="oOne"></label>
 <label>Dealer must bid 7 if all pass<input type="checkbox" id="oForce"></label>
@@ -127,7 +130,7 @@ function handOf(p) { // cards still held
 }
 function legal(p) { const h = handOf(p), t = cur(); if (t && t.cards.length < 4 && h[t.cards[0].s]) return h.map((m, s) => s === t.cards[0].s ? m : 0); return h; }
 function ask(p) { // the round as seen from seat p
-  const rot = x => x - p + 4 & 3, base = { rules: rules(), dealer: rot(G.dealer), log: G.log.map(l => ({ p: rot(l.p), b: l.b })), hand: handOf(p) };
+  const rot = x => x - p + 4 & 3, base = { rules: rules(), dealer: rot(G.dealer), log: G.log.map(l => ({ p: rot(l.p), b: l.b })), hand: handOf(p), game: A.opt.aim === 'round' ? null : { score: p & 1 ? [G.score[1], G.score[0]] : [...G.score], target: A.opt.target } };
   if (G.stage === 'bid') return { kind: 'bid', ...base };
   if (G.stage === 'trump') return { kind: 'trump', bid: G.con.bid, ...base };
   return { kind: 'play', ...base, contract: { bid: G.con.bid, by: rot(G.con.by), trump: G.con.trump, won: taken()[p & 1] }, tricks: G.tricks.map(t => ({ leader: rot(t.leader), cards: t.cards })), miss: G.miss || 0, gone: G.gone || [0, 0, 0, 0] };
@@ -259,7 +262,7 @@ function mine(undo, t) {
     let b = r.rows[0]; const was = r.rows.find(x => x.k === shown); if (was && !done && b.v - was.v < 0.03) b = was; // no flicker between near-equal choices
     shown = adv = b.k; barSet(b.win);
     const head = G.stage === 'bid' ? label(b.k) + (b.k && b.trump >= 0 ? ` with ${suit(b.trump)}` : '') : G.stage === 'trump' ? `Choose ${suit(b.k)}` : `Play ${RK[b.k % 13]}${suit(b.k / 13 | 0)}`;
-    $('say').innerHTML = `<button class="go big" data-k="${b.k}">${head}</button>${simple ? '' : `<div>${r.rows.filter((x, i) => peek || G.stage !== 'play' || !r.rows.slice(0, i).some(y => (y.k / 13 | 0) === (x.k / 13 | 0) && Math.abs(y.v - x.v) < 1e-9)).slice(0, peek ? 99 : 4).map(x => `<div class="opt ${peek ? 'wide' : ''}"><span>${label(x.k)}</span><div><i style="width:${x.win * 100}%"></i></div>${peek ? `<span>${G.stage === 'bid' && !x.k ? '' : x.t.toFixed(1) + ' tricks'}</span>` : ''}<span>${Math.round(x.win * 100)}%</span></div>`).join('')}</div><p>Chance we win the round${peek ? ', and the tricks we take on average' : ''}. ${done ? (r.all ? 'Checked every possible deal.' : `Checked ${r.n} possible deals.`) : `Still checking, ${r.n} deals so far.`}</p>`}`;
+    $('say').innerHTML = `<button class="go big" data-k="${b.k}">${head}</button>${simple ? '' : `<div>${r.rows.filter((x, i) => peek || G.stage !== 'play' || !r.rows.slice(0, i).some(y => (y.k / 13 | 0) === (x.k / 13 | 0) && Math.abs(y.v - x.v) < 1e-9)).slice(0, peek ? 99 : 4).map(x => `<div class="opt ${peek ? 'wide' : ''}"><span>${label(x.k)}</span><div><i style="width:${x.win * 100}%"></i></div>${peek ? `<span>${G.stage === 'bid' && !x.k ? '' : x.t.toFixed(1) + ' tricks'}</span>` : ''}<span>${Math.round(x.win * 100)}%</span></div>`).join('')}</div><p>Chance we win the round${peek ? ', and the tricks we take on average' : ''}.${A.opt.aim !== 'round' && b.win < Math.max(...r.rows.map(x => x.win)) - 0.005 ? ' The yellow choice is better for winning the whole game.' : ''} ${done ? (r.all ? 'Checked every possible deal.' : `Checked ${r.n} possible deals.`) : `Still checking, ${r.n} deals so far.`}</p>`}`;
     if (last !== b.k) { last = b.k; if (G.stage === 'play') document.querySelectorAll('.hand .card').forEach(e => e.classList.toggle('pick', +e.dataset.c === b.k)); else document.querySelectorAll('#act [data-k]').forEach(e => e.classList.toggle('go', +e.dataset.k === b.k)); }
     if (auto && done) timer = setTimeout(() => choose(b.k), 500);
   });
@@ -320,8 +323,8 @@ addEventListener('keydown', e => {
 });
 const mode = m => { A.mode = m; G = A[m]; auto = false; if (m === 'play' && G.stage === 'cards') round(false); else draw(); };
 $('mHelp').onclick = () => mode('help'); $('mPlay').onclick = () => mode('play');
-$('gear').onclick = () => { const o = A.opt; $('oDir').value = o.dir; $('oTarget').value = o.target; $('oOne').checked = o.one; $('oForce').checked = o.force; $('oHint').checked = !!o.hint2; $('oBar').checked = o.bar !== false; stop(); $('dlg').showModal(); };
-$('dlg').addEventListener('change', () => { A.opt = { dir: $('oDir').value, target: +$('oTarget').value, one: $('oOne').checked, force: $('oForce').checked, hint2: $('oHint').checked, bar: $('oBar').checked }; });
+$('gear').onclick = () => { const o = A.opt; $('oDir').value = o.dir; $('oTarget').value = o.target; $('oAim').value = o.aim || 'game'; $('oUs').value = G.score[0]; $('oThem').value = G.score[1]; $('oOne').checked = o.one; $('oForce').checked = o.force; $('oHint').checked = !!o.hint2; $('oBar').checked = o.bar !== false; stop(); $('dlg').showModal(); };
+$('dlg').addEventListener('change', () => { if (G.stage !== 'done') ['oUs', 'oThem'].forEach((x, i) => { const v = parseInt($(x).value, 10); if (v >= -200 && v <= 200) G.score[i] = v; }); A.opt = { aim: $('oAim').value, dir: $('oDir').value, target: +$('oTarget').value, one: $('oOne').checked, force: $('oForce').checked, hint2: $('oHint').checked, bar: $('oBar').checked }; });
 $('dlg').addEventListener('close', () => { if (G.stage === 'bid' && Eng.auction(rules(), G.dealer, G.log).turn < 0) G.log = []; draw(); });
 $('bClose').onclick = () => $('dlg').close();
 $('bRound').onclick = () => { round(false); $('dlg').close(); };

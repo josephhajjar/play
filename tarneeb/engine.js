@@ -149,6 +149,27 @@ const Eng = ((S) => {
   const value = (bid, t, pt = 0.0001) => { const [a, b] = points(bid, t); return (t >= bid ? 1 : 0) + pt * (a - b); }; // for the bidders
   const RISK = 0.015; // while bidding, points at risk count for more, so a hopeless hand does not overbid
 
+  // Playing for the whole game: the chance that a side with a points beats one with b, from how rounds usually end (140 played rounds, seen from both sides).
+  const ENDS = [[7,0,2],[8,0,19],[9,0,25],[10,0,26],[11,0,10],[12,0,10],[16,0,2],[-7,7,2],[-8,6,13],[-8,7,5],[-8,8,1],[-9,5,14],[-9,6,6],[-9,7,4],[-9,8,1],[-10,4,1],[-10,7,1],[-11,3,1]];
+  const LOW = -40, games = {};
+  function ahead(target) { if (games[target]) return games[target];
+    const N = target - LOW, W = new Float64Array(N * N).fill(0.5), all = ENDS.reduce((x, e) => x + 2 * e[2], 0);
+    const at = (a, b) => a >= target || b >= target ? (a > b ? 1 : a < b ? 0 : 0.5) : W[(Math.max(a, LOW) - LOW) * N + Math.max(b, LOW) - LOW];
+    for (let k = 0, off = 1; k < 60 && off > 1e-5; k++) { off = 0;
+      for (let a = target - 1; a >= LOW; a--) for (let b = a; b >= LOW; b--) { let v = 0; for (const [x, y, n] of ENDS) v += n * (at(a + x, b + y) + at(a + y, b + x));
+        v /= all; const i = (a - LOW) * N + b - LOW; off = Math.max(off, Math.abs(v - W[i])); W[(b - LOW) * N + a - LOW] = 1 - v; W[i] = v; } }
+    return games[target] = at; }
+  // What a round's result is worth to us, on a scale where making a bid instead of just missing it is about 1. Null when only the round counts.
+  function worth(st) { if (!st.game) return null; const [a, b] = st.game.score, T = st.game.target; if (Math.max(a, b) >= T) return null;
+    const W = ahead(T), get = (us, bid, t) => { const [x, y] = points(bid, t); return us ? W(a + x, b + y) : W(a + y, b + x); };
+    const size = Math.max(1e-4, (get(true, 8, 8) - get(true, 8, 7) + get(false, 8, 7) - get(false, 8, 8)) / 2), memo = new Map();
+    return { now: W(a, b) / size,
+      // one contract while cards are played: r.win says who wins the round, this is the rest
+      play(us, bid) { const lo = us ? get(true, bid, bid - 1) : get(false, bid, bid), gap = Math.max(1e-6, (us ? get(true, bid, bid) : get(false, bid, bid - 1)) - lo); return (t, won) => (get(us, bid, t) - lo) / gap - won; },
+      // a contract still to be played, with the bidders' tricks estimated as e
+      bid(us, bid, e) { const key = (us ? 0 : 1e5) + bid * 1000 + Math.round(e * 20); let o = memo.get(key); if (o !== undefined) return o; let v = 0, sum = 0;
+        for (let t = 0; t < 14; t++) { const z = (t - e) / 0.95, p = Math.exp(-z * z / 2); sum += p; v += p * get(us, bid, t); } memo.set(key, o = v / sum / size); return o; } }; }
+
   // Average value and winning chance of a contract whose tricks are estimated as e.
   const memoV = new Map();
   function outlook(bid, e) { const key = bid * 1000 + Math.round(e * 20); let o = memoV.get(key); if (o) return o;
@@ -182,27 +203,30 @@ const Eng = ((S) => {
   // ---- one job = one decision. step() solves one more deal and adds to the totals ----
   function job(st, idx = 0, of = 1) {
     const P = pool(st); if (!P) return null;
-    const res = { n: 0, w: 0, we: 0, kind: st.kind, rows: {}, all: P.all, total: P.total };
-    const row = k => res.rows[k] || (res.rows[k] = { v: 0, win: 0, t: 0, p: 0, mine: null });
+    const res = { n: 0, w: 0, we: 0, game: false, kind: st.kind, rows: {}, all: P.all, total: P.total };
+    const row = k => res.rows[k] || (res.rows[k] = { v: 0, win: 0, t: 0, p: 0, pp: 0, mine: null });
+    const U = st.mover ? null : worth(st); res.game = !!U;
     let at = idx;
     const next = () => { if (!P.all) return [P.pick(), 1]; if (at >= P.deals.length) return null; const r = [P.deals[at], P.W[at]]; at += of; return r; };
     if (st.mover) return watch(st, P, res, row, next); // someone else to move: only how good things look for us
     if (st.kind === 'play') {
       const cur = st.tricks[st.tricks.length - 1], table = cur && cur.cards.length < 4 ? cur.cards : [], leader = table.length ? cur.leader : 0;
       const { bid, by, trump, won } = st.contract, us = !(by & 1), need = Math.max(0, us ? bid - won : 14 - bid - won); let g = 6; // need: tricks we still want to win the round. won: tricks our side already has
+      const extra = U && U.play(us, bid);
       const left = POP[st.hand[0]] + POP[st.hand[1]] + POP[st.hand[2]] + POP[st.hand[3]];
       res.lead = !table.length;
       return { res, step() { const d = next(); if (!d) return false; const [h, w] = d;
         if (left <= 7 || part(res)) { res.we += w;
-          for (const c of S.each(h, table, leader, trump, Math.min(g, left))) { g = c.t; const ours = won + c.t, t = us ? ours : 13 - ours, [a, b] = points(bid, t), r = row(c.s * 13 + c.r);
-            r.win += w * (us === t >= bid ? 1 : 0); r.p += w * (us ? a - b : b - a); r.t += w * ours; }
+          for (const c of S.each(h, table, leader, trump, Math.min(g, left))) { g = c.t; const ours = won + c.t, t = us ? ours : 13 - ours, [a, b] = points(bid, t), r = row(c.s * 13 + c.r), y = us === t >= bid ? 1 : 0, x = extra ? extra(t, y) : us ? a - b : b - a;
+            r.win += w * y; r.p += w * x; r.pp += w * x * x; r.t += w * ours; }
         } else for (const c of S.each(h, table, leader, trump, 6, need)) row(c.s * 13 + c.r).win += w * c.t;
         res.n++; res.w += w; return true; } };
     }
     const mineE = [0, 1, 2, 3].map(t => strength(st.hand, 0, t)), top = Math.max(...mineE);
     const suits = [0, 1, 2, 3].filter(t => mineE[t] > top - 1.8);
+    const extraT = U && st.kind === 'trump' && U.play(true, st.bid);
     if (st.kind === 'trump') return { res, step() { const d = next(); if (!d) return false; const [h, w] = d;
-      if (part(res)) { res.we += w; for (const t of suits) { const k = S.tricks(h, 0, t, 8), r = row(t), [a, b] = points(st.bid, k); r.win += w * (k >= st.bid ? 1 : 0); r.p += w * (a - b); r.t += w * k; } }
+      if (part(res)) { res.we += w; for (const t of suits) { const k = S.tricks(h, 0, t, 8), r = row(t), [a, b] = points(st.bid, k), y = k >= st.bid ? 1 : 0, x = extraT ? extraT(k, y) : a - b; r.win += w * y; r.p += w * x; r.pp += w * x * x; r.t += w * k; } }
       else for (const t of suits) row(t).win += w * S.tricks(h, 0, t, 8, st.bid);
       res.n++; res.w += w; return true; } };
     // Bidding: finish the auction in each deal for every bid we could make, then estimate the final contract. Thousands of deals matter more here than exact play.
@@ -214,9 +238,9 @@ const Eng = ((S) => {
         const log = [...st.log, { p: 0, b: act }], r = row(act); r.mine ||= [0, 1, 2, 3].map(() => [0, 0, 0]);
         for (;;) { const a = auction(st.rules, st.dealer, log);
           if (a.turn < 0) {
-            if (a.thrown) { r.v += w * 0.5; r.win += w * 0.5; }
-            else if (a.who === 0) { r.me = (r.me || 0) + w; for (const t of suits) { const k = solve(0, t), m = r.mine[t], [v, y] = outlook(a.high, k); m[0] += w * v; m[1] += w * y; m[2] += w * k; } }
-            else { const k = solve(a.who, own[a.who].t), [v, y] = outlook(a.high, k), us = !(a.who & 1); r.v += w * (us ? v : 1 - v); r.win += w * (us ? y : 1 - y); }
+            if (a.thrown) { r.v += w * (U ? U.now : 0.5); r.win += w * 0.5; }
+            else if (a.who === 0) { r.me = (r.me || 0) + w; for (const t of suits) { const k = solve(0, t), m = r.mine[t], [v, y] = outlook(a.high, k); m[0] += w * (U ? U.bid(true, a.high, k) : v); m[1] += w * y; m[2] += w * k; } }
+            else { const k = solve(a.who, own[a.who].t), [v, y] = outlook(a.high, k), us = !(a.who & 1); r.v += w * (U ? U.bid(us, a.high, k) : us ? v : 1 - v); r.win += w * (us ? y : 1 - y); }
             break;
           }
           const by = [0, 0, 0, 0]; for (const l of log) if (l.b) by[l.p] = l.b;
@@ -228,13 +252,13 @@ const Eng = ((S) => {
   // Add up the totals from several workers and rank the choices.
   function rank(list) {
     const L = list.filter(Boolean); let n = 0, w = 0, we = 0; const R = {};
-    for (const r of L) { n += r.n; w += r.w; we += r.we; for (const k in r.rows) { const a = r.rows[k], b = R[k] || (R[k] = { v: 0, win: 0, t: 0, p: 0, me: 0, mine: null });
-      b.v += a.v; b.win += a.win; b.t += a.t; b.p += a.p; b.me += a.me || 0; if (a.mine) { b.mine ||= [0, 1, 2, 3].map(() => [0, 0, 0]); a.mine.forEach((m, i) => m.forEach((x, j) => b.mine[i][j] += x)); } } }
+    for (const r of L) { n += r.n; w += r.w; we += r.we; for (const k in r.rows) { const a = r.rows[k], b = R[k] || (R[k] = { v: 0, win: 0, t: 0, p: 0, me: 0, pp: 0, mine: null });
+      b.v += a.v; b.win += a.win; b.t += a.t; b.p += a.p; b.pp += a.pp; b.me += a.me || 0; if (a.mine) { b.mine ||= [0, 1, 2, 3].map(() => [0, 0, 0]); a.mine.forEach((m, i) => m.forEach((x, j) => b.mine[i][j] += x)); } } }
     if (!w) return { n: 0, rows: [] };
-    if (L[0].kind !== 'bid') for (const k in R) { const r = R[k]; r.v = r.win + (we ? 0.0001 * r.p / we * w : 0); r.t = we ? r.t / we * w : 0; }
+    if (L[0].kind !== 'bid') for (const k in R) { const r = R[k]; r.v = r.win + (we ? (L[0].game ? 1 : 0.0001) * r.p / we * w : 0); r.sd = we ? Math.max(0, r.pp / we - (r.p / we) ** 2) / we : 1; r.t = we ? r.t / we * w : 0; }
     const rows = Object.keys(R).map(k => { const r = R[k]; let t = -1, m = [0, 0, 0];
       if (r.mine && r.me) r.mine.forEach((x, i) => { if (x[2] && (t < 0 || x[0] > m[0])) { t = i; m = x; } });
-      return { k: +k, v: (r.v + m[0]) / w, win: (r.win + m[1]) / w, t: r.me ? m[2] / r.me : r.t / w, trump: t }; });
+      return { k: +k, v: (r.v + m[0]) / w, win: (r.win + m[1]) / w, t: r.me ? m[2] / r.me : r.t / w, trump: t, sd: r.sd }; });
     const bids = L[0].kind === 'bid';
     // equal cards: lead the top one so partner can read it, otherwise spend the lowest
     const up = L[0].lead ? -1 : 1;
@@ -245,10 +269,11 @@ const Eng = ((S) => {
       rows.unshift(...rows.splice(i, 1));
     }
     // Settled: no other choice is likely to be better, or not by enough to matter.
-    const x = rows[0], settled = bids ? n >= 3000 : n >= 24 && rows.every(y => { const d = x.win - y.win, se = Math.sqrt((x.win * (1 - x.win) + y.win * (1 - y.win)) / n); return Math.abs(x.v - y.v) < 1e-9 || (d ? d > 2.5 * se || 2 * se < 0.01 + d : n >= 200); });
+    const x = rows[0], settled = bids ? n >= 3000 : n >= 24 && rows.every(y => { if (L[0].game) { const d = x.v - y.v, se = Math.sqrt((x.win === y.win ? 0 : (x.win * (1 - x.win) + y.win * (1 - y.win)) / n) + (d ? x.sd + y.sd : 0)); return d < 1e-9 || d > 2.5 * se || 2 * se < 0.01 + d; }
+      const d = x.win - y.win, se = Math.sqrt((x.win * (1 - x.win) + y.win * (1 - y.win)) / n); return Math.abs(x.v - y.v) < 1e-9 || (d ? d > 2.5 * se || 2 * se < 0.01 + d : n >= 200); });
     return { n, settled, rows, all: L[0].all, total: L[0].total };
   }
-  return { job, rank, auction, points, strength, best, pool, guess };
+  return { job, rank, ahead, auction, points, strength, best, pool, guess };
 })(typeof Solver !== 'undefined' ? Solver : require('./solver.js'));
 
 if (typeof importScripts === 'function') { // running as a worker
