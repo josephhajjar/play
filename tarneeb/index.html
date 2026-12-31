@@ -240,28 +240,32 @@ function oddsHtml() {
   const T = G.con ? G.con.trump : -1, tb = (title, rows) => `<h3>${title}</h3><table><thead><tr><th></th>${[1, 2, 3].map(p => `<th>${nm[p]}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
   return top ? tb('Who has the highest cards left', top) + tb('Who is out of a suit', none + (T >= 0 ? tr('Trumps left', p => mean(h => pop(h[p * 4 + T])).toFixed(1)) : '')) : '';
 }
+let byHand = false; // camera on, but the player wants the buttons
 function mine(undo, t) {
   const show = A.mode === 'help' || A.opt.hint2 || auto || peek, extra = `<div class="row">${peek ? '' : `<button data-do="hint" class="${show ? '' : 'go'}">${show ? 'All the odds' : 'Hint'}</button>`}${undo}${A.mode === 'play' ? autoBtn() : ''}</div>`, ok = G.stage === 'play' ? legal(0) : null;
   const tail = peek ? oddsHtml() : '';
-  const body = pick => (G.stage === 'bid' ? bidBtns() : G.stage === 'trump' ? suitBtns() : '') + handHtml(ok, pick) + extra + tail;
+  const body = pick => cam && !byHand && !peek ? `<div class="row"><button data-do="hint">All the odds</button><button data-do="hand">Enter it myself</button>${undo}</div>` : (G.stage === 'bid' ? bidBtns() : G.stage === 'trump' ? suitBtns() : '') + handHtml(ok, pick) + extra + tail;
   $('act').innerHTML = body();
   barDraw(0, show && !(ok && ok.reduce((a, m) => a + pop(m), 0) === 1));
   if (!show) { $('say').innerHTML += `<h2>${G.stage === 'bid' ? 'Your bid' : G.stage === 'trump' ? 'Choose trump' : 'Your card'}</h2>`; return; }
   const one = ok && ok.reduce((a, m) => a + pop(m), 0) === 1 ? ok.findIndex(m => m) : -1;
   if (one >= 0) { const k = one * 13 + 31 - Math.clz32(ok[one]); if (A.mode === 'help' && !cam) { G.note = `You play ${RK[k % 13]}${SU[one]}, your only choice.`; return choose(k, true); } $('say').innerHTML = `<button class="go big" data-k="${k}">Play ${RK[k % 13]}${suit(one)}</button><p>Your only choice.</p>`; $('act').innerHTML = body(k); if (auto) timer = setTimeout(() => choose(k), 600); return; }
   $('say').innerHTML += '<h2>Working it out…</h2>';
-  let last = -1; const began = Date.now(), long = auto ? 4000 : 15000;
+  let last = -1; const began = Date.now(), long = peek ? 8000 : 4000, simple = A.mode === 'help' && !peek; let shown = null; // a real table only needs to be told what to do
   think(ask(0), long, G.stage === 'bid' ? 6000 : 1500, (r, done) => {
+    if (r && r.settled && !peek && !done) { stop(); done = true; }
     if (!r) { $('say').innerHTML = '<h2>These cards can’t all be right</h2><p>Something entered earlier doesn’t fit. Undo and check it.</p>'; return; }
-    if (!r.rows.length || (r.n < 12 && !done)) return;
-    const b = r.rows[0]; adv = b.k; barSet(b.win);
+    if (!r.rows.length || (r.n < (simple && Date.now() - began < 2000 ? 40 : 12) && !done)) return;
+    let b = r.rows[0]; const was = r.rows.find(x => x.k === shown); if (was && !done && b.v - was.v < 0.03) b = was; // no flicker between near-equal choices
+    shown = adv = b.k; barSet(b.win);
     const head = G.stage === 'bid' ? label(b.k) + (b.k && b.trump >= 0 ? ` with ${suit(b.trump)}` : '') : G.stage === 'trump' ? `Choose ${suit(b.k)}` : `Play ${RK[b.k % 13]}${suit(b.k / 13 | 0)}`;
-    $('say').innerHTML = `<button class="go big" data-k="${b.k}">${head}</button><div>${r.rows.filter((x, i) => peek || G.stage !== 'play' || !r.rows.slice(0, i).some(y => (y.k / 13 | 0) === (x.k / 13 | 0) && Math.abs(y.v - x.v) < 1e-9)).slice(0, peek ? 99 : 4).map(x => `<div class="opt ${peek ? 'wide' : ''}"><span>${label(x.k)}</span><div><i style="width:${x.win * 100}%"></i></div>${peek ? `<span>${G.stage === 'bid' && !x.k ? '' : x.t.toFixed(1) + ' tricks'}</span>` : ''}<span>${Math.round(x.win * 100)}%</span></div>`).join('')}</div><p>Chance we win the round${peek ? ', and the tricks we take on average' : ''}. ${done ? (r.all ? 'Checked every possible deal.' : `Checked ${r.n} possible deals.`) : `Still checking, ${r.n} deals so far.`}</p>`;
+    $('say').innerHTML = `<button class="go big" data-k="${b.k}">${head}</button>${simple ? '' : `<div>${r.rows.filter((x, i) => peek || G.stage !== 'play' || !r.rows.slice(0, i).some(y => (y.k / 13 | 0) === (x.k / 13 | 0) && Math.abs(y.v - x.v) < 1e-9)).slice(0, peek ? 99 : 4).map(x => `<div class="opt ${peek ? 'wide' : ''}"><span>${label(x.k)}</span><div><i style="width:${x.win * 100}%"></i></div>${peek ? `<span>${G.stage === 'bid' && !x.k ? '' : x.t.toFixed(1) + ' tricks'}</span>` : ''}<span>${Math.round(x.win * 100)}%</span></div>`).join('')}</div><p>Chance we win the round${peek ? ', and the tricks we take on average' : ''}. ${done ? (r.all ? 'Checked every possible deal.' : `Checked ${r.n} possible deals.`) : `Still checking, ${r.n} deals so far.`}</p>`}`;
     if (last !== b.k) { last = b.k; if (G.stage === 'play') document.querySelectorAll('.hand .card').forEach(e => e.classList.toggle('pick', +e.dataset.c === b.k)); else document.querySelectorAll('#act [data-k]').forEach(e => e.classList.toggle('go', +e.dataset.k === b.k)); }
     if (auto && done) timer = setTimeout(() => choose(b.k), 500);
   });
 }
 function theirs(p, undo, who) {
+  if (cam && !byHand) { $('say').innerHTML += `<h2>${who}’s turn</h2>`; $('act').innerHTML = `<div class="row"><button data-do="hand">Enter it myself</button>${undo}</div>`; return; } // the camera fills it in
   const w = G.stage === 'bid' ? `What did ${who} bid?` : G.stage === 'trump' ? `Which trump did ${who} choose?` : `What did ${who} play?`;
   $('say').innerHTML += `<h2>${w}</h2>`;
   if (G.stage !== 'play') { $('act').innerHTML = (G.stage === 'bid' ? bidBtns() + (Eng.auction(rules(), G.dealer, G.log).mustBid ? '' : '<div class="row"><button data-do="rest">Everyone else passes</button></div>') : suitBtns()) + handHtml(null) + `<div class="row">${undo}</div>`; return; }
@@ -275,13 +279,14 @@ function theirs(p, undo, who) {
 function bot(p, wait) {
   const began = Date.now(), go = k => { timer = setTimeout(() => choose(k), Math.max(0, wait - (Date.now() - began))); };
   if (G.stage === 'play') { const l = legal(p), n = l.reduce((a, m) => a + pop(m), 0); if (n === 1) { const s = l.findIndex(m => m); return go(s * 13 + 31 - Math.clz32(l[s])); } }
-  think(ask(p), G.stage === 'play' ? 1800 : 3000, G.stage === 'bid' ? 3000 : 150, (r, done) => { if (done && r && r.rows.length) go(r.rows[0].k); });
+  think(ask(p), G.stage === 'play' ? 1800 : 3000, G.stage === 'bid' ? 3000 : 150, (r, done) => { if (r && r.rows.length && (done || r.settled)) { if (!done) stop(); go(r.rows[0].k); } });
 }
 
 // ---- input ----
 const click = e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
-  if (d.do === 'hint') { peek = true; draw(); }
+  if (d.do === 'hand') { byHand = true; draw(); }
+  else if (d.do === 'hint') { peek = true; draw(); }
   else if (d.do === 'undo') { peek = false; const past = G.past, s = JSON.parse(past.pop()); for (const k in G) delete G[k]; Object.assign(G, s, { past }); auto = false; draw(); }
   else if (d.do === 'start') begin();
   else if (d.do === 'clear') { G.hand = [0, 0, 0, 0]; marks(); }
@@ -347,7 +352,7 @@ async function camOn(id) {
     try { const w = v.videoWidth, h = v.videoHeight; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } cx.drawImage(v, 0, 0, w, h); const d = cx.getImageData(0, 0, w, h).data; me.at = Date.now(); me.worker.postMessage({ buf: d.buffer, w, h, n: me.track.state().hand.length }, [d.buffer]);
       if (!sent) { sent = 1; camSay('Looking for the phone…'); setTimeout(() => { if (cam === me && sent === 1) camSay('The first reading is slow on this device. Give it a little longer.'); }, 8000); } }
     catch (e) { camSay('The camera picture could not be read (' + (e.name || e) + '). Trying again…'); setTimeout(shoot, 1000); } };
-  me.worker.onmessage = ({ data }) => { if (cam !== me) return; sent = 2; try { seen(me, data); } finally { setTimeout(shoot, Math.max(0, 130 - (Date.now() - me.at))); } };
+  me.worker.onmessage = ({ data }) => { if (cam !== me) return; sent = 2; try { seen(me, data); } finally { setTimeout(shoot, Math.max(0, 100 - (Date.now() - me.at))); } };
   me.worker.onerror = e => { e.preventDefault(); if (cam === me) { camOff(); camErr('The camera reader stopped working. Start the camera again.'); } };
   shoot();
 }
@@ -355,8 +360,8 @@ function seen(me, { q, w, h, read }) {
   $('line').setAttribute('viewBox', `0 0 ${w} ${h}`); $('quad').setAttribute('points', q ? q.map(p => p.join()).join(' ') : '');
   if (!q) { if (++me.lost > 4) camSay('Point the camera at the phone. The whole screen should be in the picture.'); return; }
   me.lost = 0; const tall = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]);
-  if (G.stage !== 'cards') { me.n = 0; camSay('Reading the phone. Keep it in view.'); } else if (++me.n > 12) camSay(tall < 430 ? 'Move the phone closer.' : 'Looking for your cards. Hold still and avoid glare.'); else camSay('Found the phone.');
-  const { past, ...now } = G, was = JSON.stringify(now); if (!me.track.feed(G, read)) return;
+  if (G.stage !== 'cards') { me.n = 0; camSay(q.some(p => p[0] < 0 || p[1] < 0 || p[0] > w || p[1] > h) ? 'Part of the phone is out of the picture. Move back a little.' : 'Reading the phone. Keep it in view.'); } else if (++me.n > 12) camSay(tall < 430 ? 'Move the phone closer.' : 'Looking for your cards. Hold still and avoid glare.'); else camSay('Found the phone.');
+  const { past, ...now } = G, was = JSON.stringify(now); if (!me.track.feed(G, read)) return; byHand = false;
   past.push(was); if (past.length > 80) past.shift(); G.note = '';
   if (G.stage === 'bid' && Eng.auction(rules(), G.dealer, G.log).thrown) { G.log = []; G.stage = 'cards'; G.hand = [0, 0, 0, 0]; G.note = 'Everyone passed. Waiting for new cards.'; }
   if (G.stage === 'play' && G.tricks.length + (G.miss || 0) === 13 && cur().cards.length === 4) finish();

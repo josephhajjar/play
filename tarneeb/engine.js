@@ -162,8 +162,10 @@ const Eng = ((S) => {
       const cur = st.tricks[st.tricks.length - 1], table = cur && cur.cards.length < 4 ? cur.cards : [], leader = table.length ? cur.leader : p;
       const { bid, by, trump, won } = st.contract, us = !(by & 1); let g = 6;
       return { res, step() { const d = next(); if (!d) return false; const [h, w] = d;
-        if (table.length) { const ts = S.each(h, table, leader, trump, g).map(c => c.t); g = p & 1 ? Math.min(...ts) : Math.max(...ts); } else g = S.tricks(h, leader, trump, g);
-        return add(w, us === (us ? won + g : 13 - won - g) >= bid ? 1 : 0, won + g); } };
+        const need = us ? bid - won : 14 - bid - won; // only win or lose is asked, which is quick to solve
+        if (need <= 0) return add(w, 1, 0);
+        if (table.length) { const ts = S.each(h, table, leader, trump, g, need).map(c => c.t); g = p & 1 ? Math.min(...ts) : Math.max(...ts); } else g = S.tricks(h, leader, trump, g, need);
+        return add(w, g, 0); } };
     }
     return { res, step() { const d = next(); if (!d) return false; const [h, w] = d, own = [0, 1, 2, 3].map(q => best(h, q * 4)), log = [...st.log]; let who = p, high = st.bid;
       if (st.kind === 'bid') for (;;) { const a = auction(st.rules, st.dealer, log); who = a.who; high = a.high;
@@ -173,28 +175,35 @@ const Eng = ((S) => {
       const k = guess(h, who, own[who].t), y = outlook(high, k)[1], us = !(who & 1); return add(w, us ? y : 1 - y, us ? k : 13 - k); } };
   }
 
+  // Every deal says who wins the round; every fourth one is also counted to the last trick, for the points that break ties.
+  // If all choices always win, or always lose, only the points are left to decide, so then every deal is counted.
+  const part = res => res.n % 4 === 3 || res.n > 7 && (Object.values(res.rows).every(r => r.win >= res.w - 1e-9) || Object.values(res.rows).every(r => !r.win));
+
   // ---- one job = one decision. step() solves one more deal and adds to the totals ----
   function job(st, idx = 0, of = 1) {
     const P = pool(st); if (!P) return null;
-    const res = { n: 0, w: 0, kind: st.kind, rows: {}, all: P.all, total: P.total };
-    const row = k => res.rows[k] || (res.rows[k] = { v: 0, win: 0, t: 0, mine: null });
+    const res = { n: 0, w: 0, we: 0, kind: st.kind, rows: {}, all: P.all, total: P.total };
+    const row = k => res.rows[k] || (res.rows[k] = { v: 0, win: 0, t: 0, p: 0, mine: null });
     let at = idx;
     const next = () => { if (!P.all) return [P.pick(), 1]; if (at >= P.deals.length) return null; const r = [P.deals[at], P.W[at]]; at += of; return r; };
     if (st.mover) return watch(st, P, res, row, next); // someone else to move: only how good things look for us
     if (st.kind === 'play') {
       const cur = st.tricks[st.tricks.length - 1], table = cur && cur.cards.length < 4 ? cur.cards : [], leader = table.length ? cur.leader : 0;
-      const { bid, by, trump, won } = st.contract, us = !(by & 1); let g = 6; // won: tricks our side already has
+      const { bid, by, trump, won } = st.contract, us = !(by & 1), need = Math.max(0, us ? bid - won : 14 - bid - won); let g = 6; // need: tricks we still want to win the round. won: tricks our side already has
       const left = POP[st.hand[0]] + POP[st.hand[1]] + POP[st.hand[2]] + POP[st.hand[3]];
       res.lead = !table.length;
       return { res, step() { const d = next(); if (!d) return false; const [h, w] = d;
-        for (const c of S.each(h, table, leader, trump, Math.min(g, left))) { g = c.t; const ours = won + c.t, t = us ? ours : 13 - ours, v = value(bid, t), r = row(c.s * 13 + c.r);
-          r.v += w * (us ? v : 1 - v); r.win += w * (us === t >= bid ? 1 : 0); r.t += w * ours; }
+        if (left <= 7 || part(res)) { res.we += w;
+          for (const c of S.each(h, table, leader, trump, Math.min(g, left))) { g = c.t; const ours = won + c.t, t = us ? ours : 13 - ours, [a, b] = points(bid, t), r = row(c.s * 13 + c.r);
+            r.win += w * (us === t >= bid ? 1 : 0); r.p += w * (us ? a - b : b - a); r.t += w * ours; }
+        } else for (const c of S.each(h, table, leader, trump, 6, need)) row(c.s * 13 + c.r).win += w * c.t;
         res.n++; res.w += w; return true; } };
     }
     const mineE = [0, 1, 2, 3].map(t => strength(st.hand, 0, t)), top = Math.max(...mineE);
     const suits = [0, 1, 2, 3].filter(t => mineE[t] > top - 1.8);
     if (st.kind === 'trump') return { res, step() { const d = next(); if (!d) return false; const [h, w] = d;
-      for (const t of suits) { const k = S.tricks(h, 0, t, 8), r = row(t); r.v += w * value(st.bid, k); r.win += w * (k >= st.bid ? 1 : 0); r.t += w * k; }
+      if (part(res)) { res.we += w; for (const t of suits) { const k = S.tricks(h, 0, t, 8), r = row(t), [a, b] = points(st.bid, k); r.win += w * (k >= st.bid ? 1 : 0); r.p += w * (a - b); r.t += w * k; } }
+      else for (const t of suits) row(t).win += w * S.tricks(h, 0, t, 8, st.bid);
       res.n++; res.w += w; return true; } };
     // Bidding: finish the auction in each deal for every bid we could make, then estimate the final contract. Thousands of deals matter more here than exact play.
     const now = auction(st.rules, st.dealer, st.log), acts = now.mustBid ? [] : [0]; for (let b = now.min; b <= 13; b++) acts.push(b);
@@ -218,10 +227,11 @@ const Eng = ((S) => {
   }
   // Add up the totals from several workers and rank the choices.
   function rank(list) {
-    const L = list.filter(Boolean); let n = 0, w = 0; const R = {};
-    for (const r of L) { n += r.n; w += r.w; for (const k in r.rows) { const a = r.rows[k], b = R[k] || (R[k] = { v: 0, win: 0, t: 0, me: 0, mine: null });
-      b.v += a.v; b.win += a.win; b.t += a.t; b.me += a.me || 0; if (a.mine) { b.mine ||= [0, 1, 2, 3].map(() => [0, 0, 0]); a.mine.forEach((m, i) => m.forEach((x, j) => b.mine[i][j] += x)); } } }
+    const L = list.filter(Boolean); let n = 0, w = 0, we = 0; const R = {};
+    for (const r of L) { n += r.n; w += r.w; we += r.we; for (const k in r.rows) { const a = r.rows[k], b = R[k] || (R[k] = { v: 0, win: 0, t: 0, p: 0, me: 0, mine: null });
+      b.v += a.v; b.win += a.win; b.t += a.t; b.p += a.p; b.me += a.me || 0; if (a.mine) { b.mine ||= [0, 1, 2, 3].map(() => [0, 0, 0]); a.mine.forEach((m, i) => m.forEach((x, j) => b.mine[i][j] += x)); } } }
     if (!w) return { n: 0, rows: [] };
+    if (L[0].kind !== 'bid') for (const k in R) { const r = R[k]; r.v = r.win + (we ? 0.0001 * r.p / we * w : 0); r.t = we ? r.t / we * w : 0; }
     const rows = Object.keys(R).map(k => { const r = R[k]; let t = -1, m = [0, 0, 0];
       if (r.mine && r.me) r.mine.forEach((x, i) => { if (x[2] && (t < 0 || x[0] > m[0])) { t = i; m = x; } });
       return { k: +k, v: (r.v + m[0]) / w, win: (r.win + m[1]) / w, t: r.me ? m[2] / r.me : r.t / w, trump: t }; });
@@ -234,7 +244,9 @@ const Eng = ((S) => {
       rows.forEach((r, j) => { if (r.v >= top - tol && r.k < rows[i].k) i = j; });
       rows.unshift(...rows.splice(i, 1));
     }
-    return { n, rows, all: L[0].all, total: L[0].total };
+    // Settled: no other choice is likely to be better, or not by enough to matter.
+    const x = rows[0], settled = bids ? n >= 3000 : n >= 24 && rows.every(y => { const d = x.win - y.win, se = Math.sqrt((x.win * (1 - x.win) + y.win * (1 - y.win)) / n); return Math.abs(x.v - y.v) < 1e-9 || (d ? d > 2.5 * se || 2 * se < 0.01 + d : n >= 200); });
+    return { n, settled, rows, all: L[0].all, total: L[0].total };
   }
   return { job, rank, auction, points, strength, best, pool, guess };
 })(typeof Solver !== 'undefined' ? Solver : require('./solver.js'));
@@ -245,10 +257,10 @@ if (typeof importScripts === 'function') { // running as a worker
   onmessage = ({ data: { id, st, idx, of, ms, max } }) => {
     live = id; go = null; if (!st) return;
     const j = Eng.job(st, idx, of); if (!j) return postMessage({ id, bad: true });
-    const end = performance.now() + ms; let said = 0;
+    const end = performance.now() + ms; let said = performance.now() - 60; // first answer after a moment, then ten a second
     go = () => { if (live !== id) return;
-      const more = j.step(), t = performance.now(), done = !more || t > end || j.res.n >= max;
-      if (done || t - said > 250) { said = t; postMessage({ id, res: j.res, done }); }
+      const from = performance.now(); let more, t, done; do { more = j.step(); t = performance.now(); done = !more || t > end || j.res.n >= max; } while (!done && t - from < 10);
+      if (done || t - said > 100) { said = t; postMessage({ id, res: j.res, done }); }
       if (done) go = null; else wait.port2.postMessage(0); };
     wait.port2.postMessage(0);
   };
