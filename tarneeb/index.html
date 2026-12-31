@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tarneeb</title>
+<meta name="robots" content="noindex"><meta name="description" content="Tarneeb card game assistant. Enter your 13 cards and what the others bid and play, and it shows the strongest bid, trump suit and card with the chance of winning the round. On a laptop it can also read the round from a phone through the camera and fill everything in. Also a table to play against three computer players, with a hint button that shows every option and its odds, and a bar showing the chance of winning the round. A blue-green card table with white cards. Similar to a bridge or spades solver.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1a20);--ink:light-dark(#10242b,#eef6f7);--dim:light-dark(#50656c,#a3b8be);--line:light-dark(#d5dfe2,#2a424b);--felt:light-dark(#0d6073,#0d4655);--gold:#ffbe2e;--red:#c8203a;--soft:light-dark(#eef4f5,#142a32)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Readex Pro",system-ui,sans-serif;overflow-x:clip}
+button,select{font:inherit;color:inherit;min-height:44px;border:0;border-radius:12px;background:var(--soft);padding:0 14px;cursor:pointer}
+button:disabled{opacity:.3;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+header{display:flex;align-items:center;gap:8px;padding:10px 16px;max-width:900px;margin:auto}
+h1{font-size:22px;margin:0;flex:1}
+header button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#table{background:var(--felt);color:#fff}
+#felt{position:relative;height:222px;max-width:620px;margin:auto}
+.seat{position:absolute;text-align:center;font-weight:500;width:104px;line-height:1.3}
+.seat small{display:block;font-size:14px;font-weight:400;min-height:18px}
+.seat.on b{background:var(--gold);color:#10242b;border-radius:9px;padding:2px 9px}.seat b{font-weight:500}
+.s0{bottom:4px;left:calc(50% - 52px)}.s2{top:6px;left:calc(50% - 52px)}.sr{right:0;top:88px}.sl{left:0;top:88px}
+.card{display:grid;place-content:center;background:#fff;color:#10242b;border-radius:9px;font-weight:700;font-size:19px;line-height:1.05;text-align:center;padding:0}
+.card.red{color:var(--red)}.card i{font-style:normal;display:block;font-size:20px}
+#felt .card{position:absolute;width:44px;height:58px;box-shadow:0 3px 8px #0005}
+.c0{bottom:48px;left:calc(50% - 22px)}.c2{top:50px;left:calc(50% - 22px)}.cr{top:82px;left:calc(50% + 28px)}.cl{top:82px;left:calc(50% - 72px)}
+#deal{position:absolute;top:10px;left:14px;font-weight:700;font-size:20px;line-height:1.2}#deal small,#score small{display:block;font-weight:400;font-size:14px}
+#score{position:absolute;top:10px;right:14px;text-align:right;font-weight:700;font-size:20px;line-height:1.2}
+main{max-width:620px;margin:auto;padding:16px 16px 40px}
+h2{font-size:26px;line-height:1.1;margin:0 0 10px}
+.red2{color:light-dark(#c8203a,#ff7d8e)}
+#bar{position:relative;display:flex;justify-content:space-between;align-items:center;max-width:588px;height:30px;margin:12px auto 14px;padding:0 12px;border-radius:15px;overflow:hidden;background:var(--soft);width:calc(100% - 32px);box-sizing:border-box;color:#10242b}#bar[hidden]{display:none}#table{display:flow-root}#bar i{position:absolute;inset:0 auto 0 0;width:50%;background:var(--gold);transition:width .5s}#bar b{position:relative}@media(prefers-reduced-motion:reduce){#bar i{transition:none}}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.opt{display:grid;grid-template-columns:74px minmax(0,1fr) 48px;align-items:center;gap:10px;margin:6px 0;font-weight:500}
+.opt.wide{grid-template-columns:64px minmax(0,1fr) 88px 48px}.opt.wide span{text-align:right}.opt.wide span:first-child{text-align:left}
+table{width:100%;border-collapse:collapse;margin:6px 0 0}th,td{padding:8px 4px;text-align:right;border-top:1px solid var(--line);font-weight:500}th:first-child{text-align:left}thead th{border:0;font-weight:400;color:var(--dim)}h3{font-size:18px;margin:22px 0 0}
+.opt div{height:12px;border-radius:6px;background:var(--soft);overflow:hidden}.opt div i{display:block;height:100%;background:var(--felt)}
+.opt:first-child div i{background:var(--gold)}.opt span:last-child{text-align:right}
+p{margin:6px 0;color:var(--dim)}
+#table[hidden]{display:none}.pickall{touch-action:pan-y;user-select:none;-webkit-user-select:none}.pickall .card{min-height:46px}
+.big{display:block;width:100%;font-size:24px;min-height:58px;margin:0 0 10px}.big .red2{color:#a3122b}.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0 12px}.four button{padding:0 4px}.four [data-suit]{font-size:28px;min-height:54px}.four [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.bids{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}.bids button{min-height:54px;font-size:19px;font-weight:500}
+@media(pointer:coarse){.keys{display:none}}
+.go{background:var(--gold);color:#10242b;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:10px 0}
+#left{white-space:nowrap}.grid[hidden]{display:none}.grid .card{border:1.5px solid var(--line);min-height:50px}.grid .card.pick{background:var(--gold)}
+.hand .card{min-height:62px;border-color:#b9c8cd}
+dialog{border:0;border-radius:18px;background:var(--bg);color:var(--ink);padding:20px;width:min(400px,92vw)}dialog::backdrop{background:#0008}
+label{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:52px}input[type=checkbox]{width:24px;height:24px;accent-color:var(--felt)}
+#cam{margin:0 0 14px}#cam[hidden],#cam [hidden]{display:none}#live{display:flex;gap:14px;align-items:center}#view{position:relative;flex:0 0 46%;border-radius:12px;overflow:hidden;background:#000;line-height:0}#view video{width:100%}#view svg{position:absolute;inset:0;width:100%;height:100%}#view polygon{fill:none;stroke:var(--gold);stroke-width:4;vector-effect:non-scaling-stroke}#live p{margin:0 0 8px;color:var(--ink)}
+@media(min-width:640px){.pickall{grid-template-columns:repeat(13,minmax(0,1fr))}.grid .card{font-size:17px}}
+</style></head><body>
+<header><h1>Tarneeb</h1><button id="mHelp">Real table</button><button id="mPlay">Vs 3 AIs</button><button id="gear" aria-label="Settings">⚙︎</button></header>
+<section id="table" aria-label="Card table"><div id="felt"></div><div id="bar" role="meter" aria-label="Our chance of winning the round" aria-valuemin="0" aria-valuemax="100" hidden><i></i><b>Us</b><b></b></div></section>
+<main><section id="cam" aria-label="Camera" hidden><button id="cOn">Read a phone with the camera</button><p id="cErr" hidden></p>
+<div id="live" hidden><div id="view"><video id="vid" autoplay playsinline muted></video><svg id="line" preserveAspectRatio="none"><polygon id="quad"/></svg></div><div><p id="cSay" aria-live="polite"></p><button id="cOff">Stop camera</button> <button id="cNext" hidden>Other camera</button></div></div></section><div id="say" aria-live="polite"></div><div id="act"></div></main>
+<dialog id="dlg"><h2>Settings</h2>
+<label>Play direction<select id="oDir"><option value="ccw">To the right</option><option value="cw">To the left</option></select></label>
+<label>Play to<select id="oTarget"><option>31</option><option>41</option><option>51</option><option>61</option></select></label>
+<label>Each player bids only once<input type="checkbox" id="oOne"></label>
+<label>Dealer must bid 7 if all pass<input type="checkbox" id="oForce"></label>
+<label>Always show the hint against AIs<input type="checkbox" id="oHint"></label>
+<label>Show the evaluation bar<input type="checkbox" id="oBar"></label>
+<div class="row"><button id="bRound">Restart round</button><button id="bGame">New game</button><button id="bClose" class="go">Close</button></div></dialog>
+<script src="solver.js"></script><script src="engine.js"></script><script src="reader.js"></script>
+<script>{
+const $ = i => document.getElementById(i), SU = ['♠', '♥', '♦', '♣'], RK = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+const pop = m => { let n = 0; while (m) { m &= m - 1; n++; } return n; }, SHOW = [0, 1, 3, 2]; // suits in alternating colours
+const fresh = () => ({ stage: 'cards', dealer: 0, score: [0, 0], hand: [0, 0, 0, 0], log: [], con: null, tricks: [], past: [] });
+let A = { mode: 'play', opt: { dir: 'ccw', target: 41, one: false, force: false, hint2: false }, help: fresh(), play: fresh() };
+let G, auto = false, peek = false, timer = 0, adv = null, advKey = '';
+const names = () => A.opt.dir === 'ccw' ? ['You', 'Right', 'Partner', 'Left'] : ['You', 'Left', 'Partner', 'Right'];
+const rules = () => ({ oneRound: A.opt.one, forced: A.opt.force });
+const suit = s => `<span class="${s === 1 || s === 2 ? 'red2' : ''}">${SU[s]}</span>`;
+const cardHtml = (s, r, x = '', tag = 'button') => `<${tag} class="card ${s === 1 || s === 2 ? 'red' : ''} ${x}" ${tag === 'button' ? `data-c="${s * 13 + r}"` : ''} aria-label="${RK[r]} of ${['spades','hearts','diamonds','clubs'][s]}">${RK[r]}<i>${SU[s]}</i></${tag}>`;
+
+// ---- thinking, spread over several workers ----
+const mobile = matchMedia('(pointer:coarse)').matches;
+const NW = Math.max(1, Math.min(mobile ? 4 : 8, (navigator.hardwareConcurrency || 4) - 1));
+let workers = null, job = 0, inbox = [], onRes = null;
+let sent = () => {}, spare = null; // if the browser refuses the worker file, load the same code as a blob
+function hire(i, url) {
+  const fail = async () => {
+    if (url !== 'engine.js') { $('say').innerHTML = '<p>The calculator could not start in this browser. Reload the page to try again.</p>'; return; }
+    spare ||= Promise.all(['solver.js', 'engine.js'].map(f => fetch(f).then(x => x.text()))).then(t => URL.createObjectURL(new Blob(t, { type: 'text/javascript' })));
+    try { const w = hire(i, await spare); if (i < 0) { barW = w; barW.postMessage(barMsg); } else { workers[i] = w; sent(i); } } catch { url = ''; fail(); }
+  };
+  try {
+    const w = new Worker(url); w.onmessage = ({ data }) => { if (i < 0) barGot(data); else if (data.id === job) { inbox[i] = data; onRes(); } };
+    w.onerror = e => { e.preventDefault(); w.terminate(); fail(); }; return w;
+  } catch { setTimeout(fail); return { postMessage() {} }; }
+}
+function think(st, ms, max, cb) {
+  if (!workers) workers = Array.from({ length: NW }, (_, i) => hire(i, 'engine.js'));
+  job++; inbox = [];
+  onRes = () => { const g = inbox.filter(Boolean), done = g.length === NW && g.every(x => x.done || x.bad); cb(g.some(x => x.bad) ? null : Eng.rank(g.map(x => x.res)), done); };
+  sent = i => workers[i].postMessage({ id: job, st, idx: i, of: NW, ms, max }); workers.forEach((w, i) => sent(i));
+}
+const stop = () => { job++; if (workers) workers.forEach(w => w.postMessage({ id: job })); clearTimeout(timer); };
+
+// ---- evaluation bar: our chance of winning the round, from what you can see only ----
+let barW = null, barId = 0, barMsg = null;
+function barSet(x) { const n = Math.round(x * 100), b = $('bar'); b.firstChild.style.width = n + '%'; b.lastChild.textContent = n + '%'; b.setAttribute('aria-valuenow', n); }
+function barGot({ id, res, done }) { if (id !== barId || !res) return; const r = Eng.rank([res]); if (r.rows.length && (done || r.n >= 25)) barSet(r.rows[0].win); }
+function barDraw(p, shown) { // shown: the advice already works out the same number
+  const on = A.opt.bar !== false && G.stage !== 'cards'; $('bar').hidden = !on; barId++;
+  if (on && G.stage === 'done') { const d = G.con.by & 1; barSet((taken()[d] >= G.con.bid) === !d ? 1 : 0); }
+  const go = on && G.stage !== 'done' && !shown; if (!go && !barW) return;
+  barMsg = go ? { id: barId, st: { ...ask(0), mover: p }, idx: 0, of: 1, ms: 4000, max: G.stage === 'bid' ? 4000 : 400 } : { id: barId };
+  if (!barW) barW = hire(-1, 'engine.js'); barW.postMessage(barMsg);
+}
+
+// ---- round state ----
+const cur = () => G.tricks[G.tricks.length - 1];
+function winner(t) { let w = 0; for (let i = 1; i < t.cards.length; i++) { const a = t.cards[i], b = t.cards[w]; if (a.s === b.s ? a.r > b.r : a.s === G.con.trump) w = i; } return t.leader + w & 3; }
+const taken = () => { const n = (G.base || [0, 0]).slice(); for (const t of G.tricks) if (t.cards.length === 4) n[winner(t) & 1]++; return n; };
+function turn() {
+  if (G.stage === 'bid') return Eng.auction(rules(), G.dealer, G.log).turn;
+  if (G.stage === 'trump') return G.con.by;
+  if (G.stage !== 'play') return -1;
+  const t = cur(); return !t ? G.lead ?? G.con.by : t.cards.length === 4 ? winner(t) : t.leader + t.cards.length & 3;
+}
+function handOf(p) { // cards still held
+  const h = (p === 0 ? G.hand : G.deal.slice(p * 4, p * 4 + 4)).slice();
+  for (const t of G.tricks) t.cards.forEach((c, i) => { if ((t.leader + i & 3) === p) h[c.s] &= ~(1 << c.r); });
+  return h;
+}
+function legal(p) { const h = handOf(p), t = cur(); if (t && t.cards.length < 4 && h[t.cards[0].s]) return h.map((m, s) => s === t.cards[0].s ? m : 0); return h; }
+function ask(p) { // the round as seen from seat p
+  const rot = x => x - p + 4 & 3, base = { rules: rules(), dealer: rot(G.dealer), log: G.log.map(l => ({ p: rot(l.p), b: l.b })), hand: handOf(p) };
+  if (G.stage === 'bid') return { kind: 'bid', ...base };
+  if (G.stage === 'trump') return { kind: 'trump', bid: G.con.bid, ...base };
+  return { kind: 'play', ...base, contract: { bid: G.con.bid, by: rot(G.con.by), trump: G.con.trump, won: taken()[p & 1] }, tricks: G.tricks.map(t => ({ leader: rot(t.leader), cards: t.cards })), miss: G.miss || 0, gone: G.gone || [0, 0, 0, 0] };
+}
+const keep = () => { const { past, ...now } = G; G.past.push(JSON.stringify(now)); if (G.past.length > 80) G.past.shift(); };
+function choose(k, forced) { peek = false; // apply a bid, trump or card for whoever's turn it is
+  const p = turn(); if (p < 0) return; if (!forced && (A.mode === 'help' || p === 0)) keep(); // undo steps back over forced cards
+  if (G.stage === 'bid') {
+    G.log.push({ p, b: k }); settle();
+  } else if (G.stage === 'trump') { G.con.trump = k; G.stage = 'play'; }
+  else {
+    const t = cur(), c = { s: k / 13 | 0, r: k % 13 };
+    if (!t || t.cards.length === 4) G.tricks.push({ leader: p, cards: [c] }); else t.cards.push(c);
+    if (G.tricks.length + (G.miss || 0) === 13 && cur().cards.length === 4) finish();
+  }
+  draw();
+}
+function settle() { // has the bidding ended?
+    const a = Eng.auction(rules(), G.dealer, G.log);
+    if (a.thrown) { G.note = 'Everyone passed, so the cards are dealt again.'; G.log = []; if (A.mode === 'play') shuffle(); else { G.stage = 'cards'; G.hand = [0, 0, 0, 0]; } }
+    else if (a.turn < 0) { G.con = { bid: a.high, by: a.who, trump: -1 }; G.stage = 'trump'; }
+}
+function finish() {
+  const n = taken(), d = G.con.by & 1, [a, b] = Eng.points(G.con.bid, n[d]); G.score[d] += a; G.score[1 - d] += b; G.stage = 'done';
+}
+function shuffle() {
+  const d = [...Array(52).keys()]; for (let i = 51; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [d[i], d[j]] = [d[j], d[i]]; }
+  G.deal = Array(16).fill(0); d.forEach((c, i) => G.deal[(i & 3) * 4 + (c / 13 | 0)] |= 1 << c % 13); G.hand = G.deal.slice(0, 4); G.stage = 'bid';
+}
+function round(next) {
+  if (next) G.dealer = G.dealer + 1 & 3;
+  Object.assign(G, { stage: 'cards', hand: [0, 0, 0, 0], log: [], con: null, tricks: [], past: [], note: '', miss: 0, gone: null, base: null, lead: null, askBy: false, guess: false }); if (A.mode === 'play') shuffle(); draw();
+}
+const over = () => Math.max(...G.score) >= A.opt.target;
+
+// ---- drawing ----
+function save() { try { localStorage.setItem('tarneeb1', JSON.stringify(A)); } catch {} }
+function draw() {
+  stop(); save(); adv = null;
+  $('mHelp').setAttribute('aria-pressed', A.mode === 'help'); $('mPlay').setAttribute('aria-pressed', A.mode === 'play');
+  const nm = names(), p = turn(), t = cur(), n = G.con && G.con.trump >= 0 ? taken() : null, right = A.opt.dir === 'ccw' ? 1 : 3, side = q => q === 0 ? '0' : q === 2 ? '2' : q === right ? 'r' : 'l';
+  let h = '';
+  for (let q = 0; q < 4; q++) {
+    const b = G.log.filter(l => l.p === q).pop(), info = G.stage === 'bid' ? (b ? b.b || 'Pass' : '') : '';
+    h += `<div class="seat s${side(q)} ${q === p ? 'on' : ''}"><b>${nm[q]}</b><small>${info || (q === G.dealer && G.stage !== 'play' && G.stage !== 'done' ? 'Dealer' : '')}</small></div>`;
+  }
+  if (t && G.stage !== 'done') t.cards.forEach((c, i) => h += cardHtml(c.s, c.r, 'c' + side(t.leader + i & 3), 'div'));
+  if (G.con) h += `<div id="deal">${G.con.bid} ${G.con.trump >= 0 ? SU[G.con.trump] : ''}<small>${nm[G.con.by]} bid</small>${n ? `<small>Tricks ${n[0]}–${n[1]}</small>` : ''}</div>`;
+  h += `<div id="score">${G.score[0]} – ${G.score[1]}<small>Us – Them</small></div>`;
+  $('felt').innerHTML = h;
+  $('say').innerHTML = G.note ? `<p>${G.note}</p>` : '';
+  $('cam').hidden = !camOk || A.mode !== 'help'; if (cam && A.mode !== 'help') camOff();
+  if (p !== 0) barDraw(p);
+  const undo = G.past.length ? '<button data-do="undo">Undo</button>' : '';
+  $('table').hidden = G.stage === 'cards';
+  if (G.stage === 'cards') drawCards(undo);
+  else if (G.stage === 'done') {
+    const d = G.con.by & 1, made = n[d] >= G.con.bid, us = made === !d;
+    $('say').innerHTML = `<h2>${over() ? (G.score[0] > G.score[1] ? 'You won the game' : 'They won the game') : us ? 'You won the round' : 'They won the round'}</h2><p>${d ? 'They' : 'We'} bid ${G.con.bid} and took ${n[d]}.</p>`;
+    $('act').innerHTML = `<div class="row"><button class="go" data-do="${over() ? 'game' : 'next'}">${over() ? 'New game' : 'Next round'}</button>${undo}</div>`;
+  } else if (A.mode === 'play' && p !== 0) {
+    $('act').innerHTML = `${handHtml(null)}<div class="row">${autoBtn()}</div>`;
+    const done = t && t.cards.length === 4 && G.stage === 'play';
+    bot(p, done ? 1100 : 350);
+  } else if (p === 0) mine(undo, t);
+  else theirs(p, undo, nm[p]);
+  if ((G.guess && G.stage === 'bid') || (G.askBy && G.stage === 'play')) $('act').insertAdjacentHTML('afterbegin', whoBid());
+}
+const whoBid = () => { const b = G.con ? G.con : G.log.filter(l => l.b).map(l => ({ bid: l.b, by: l.p })).pop(); return b ? `<p>I didn’t see who bid ${b.bid}. Who was it?</p><div class="four">${names().map((x, i) => i || G.con ? `<button data-who="${i}" aria-pressed="${!G.askBy && b.by === i}">${x}</button>` : '').join('')}</div>` : ''; };
+const autoBtn = () => `<button data-do="auto">${auto ? 'Stop playing for me' : 'Play for me'}</button>`;
+function handHtml(ok, pick) { const h = handOf(0); return `<div class="grid hand">${SHOW.map(s => RK.map((_, i) => 12 - i).filter(r => h[s] >> r & 1).map(r => cardHtml(s, r, s * 13 + r === pick ? 'pick' : '').replace('<button', ok && ok[s] >> r & 1 ? '<button' : `<button ${ok ? 'disabled' : 'tabindex="-1"'}`)).join('')).join('')}</div>`; }
+function drawCards(undo) {
+  $('say').innerHTML += '<h2 id="left"></h2>';
+  $('act').innerHTML = SHOW.map(s => `<div class="grid pickall">${RK.map((_, i) => 12 - i).map(r => cardHtml(s, r)).join('')}</div>`).join('') +
+    `<p>Who bids first?</p><div class="four">${names().map((x, i) => `<button data-first="${i}" aria-pressed="${(G.dealer + 1 & 3) === i}">${x}</button>`).join('')}</div><div class="row"><button class="go" data-do="start" id="start">Start bidding</button><button data-do="clear">Clear</button>${undo}</div>` +
+    '<p class="keys">Keyboard: S H D C picks the suit, then type the cards, like S A K 9. T is 10.</p>';
+  marks();
+}
+const held = () => G.hand.reduce((a, m) => a + pop(m), 0);
+function marks() { // repaint picked cards in place, so a swipe is never interrupted
+  const n = held(); $('left').textContent = n === 13 ? 'Your 13 cards' : n ? `${13 - n} more` : 'Tap your 13 cards';
+  $('act').querySelectorAll('[data-c]').forEach(e => { const c = +e.dataset.c, on = !!(G.hand[c / 13 | 0] >> c % 13 & 1); e.classList.toggle('pick', on); e.setAttribute('aria-pressed', on); });
+  $('start').hidden = n !== 13; save();
+}
+function mark(c, on) { const s = c / 13 | 0, b = 1 << c % 13; if (!!(G.hand[s] & b) === on || (on && held() === 13)) return; G.hand[s] ^= b; marks(); }
+const begin = () => { keep(); G.stage = 'bid'; G.note = ''; draw(); scrollTo(0, 0); };
+let swipe = null;
+$('act').addEventListener('pointerdown', e => {
+  const b = e.target.closest('.pickall [data-c]'); if (!b || G.stage !== 'cards') return;
+  if (b.hasPointerCapture?.(e.pointerId)) b.releasePointerCapture(e.pointerId);
+  const c = +b.dataset.c; swipe = { x: e.clientX, y: e.clientY, on: !(G.hand[c / 13 | 0] >> c % 13 & 1), was: G.hand.slice() }; mark(c, swipe.on);
+});
+addEventListener('pointermove', e => { if (!swipe) return;
+  const { x, y } = swipe, dx = e.clientX - x, dy = e.clientY - y, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 15)); swipe.x = e.clientX; swipe.y = e.clientY;
+  for (let i = 1; i <= n; i++) { const b = document.elementFromPoint(x + dx * i / n, y + dy * i / n)?.closest?.('.pickall [data-c]'); if (b) mark(+b.dataset.c, swipe.on); } }); // fast swipes skip points, so fill them in
+addEventListener('pointerup', () => { if (!swipe) return; const add = swipe.on; swipe = null; if (add && held() === 13) setTimeout(() => G.stage === 'cards' && held() === 13 && begin(), 250); });
+addEventListener('pointercancel', () => { if (swipe) { G.hand = swipe.was; swipe = null; marks(); } }); // it was a scroll
+const bidBtns = () => { const a = Eng.auction(rules(), G.dealer, G.log); let h = a.mustBid ? '' : '<button data-k="0">Pass</button>'; for (let b = a.min; b <= 13; b++) h += `<button data-k="${b}">${b}</button>`; return `<div class="bids">${h}</div>`; };
+const suitBtns = () => `<div class="bids">${SHOW.map(s => `<button data-k="${s}" aria-label="${['Spades','Hearts','Diamonds','Clubs'][s]}">${suit(s)}</button>`).join('')}</div>`;
+const label = k => G.stage === 'bid' ? (k ? 'Bid ' + k : 'Pass') : G.stage === 'trump' ? SU[k] : RK[k % 13] + SU[k / 13 | 0];
+// Who probably holds what: counted over many deals that fit everything seen so far.
+function oddsHtml() {
+  const P = Eng.pool(ask(0)); if (!P) return ''; const nm = names(), pc = x => x > 0 && x < 0.01 ? '<1%' : x < 1 && x > 0.99 ? '>99%' : Math.round(x * 100) + '%';
+  const tr = (head, f) => `<tr><th>${head}</th>${[1, 2, 3].map(p => `<td>${f(p)}</td>`).join('')}</tr>`, mean = f => { let a = 0; P.deals.forEach((h, i) => a += P.W[i] * f(h)); return a / P.sum; };
+  let top = '', none = '';
+  for (const s of SHOW) {
+    let all = 0; for (const h of P.deals) all |= h[4 + s] | h[8 + s] | h[12 + s]; if (!all) continue; const r = 31 - Math.clz32(all);
+    top += tr(RK[r] + suit(s), p => pc(mean(h => h[p * 4 + s] >> r & 1))); none += tr('No ' + suit(s), p => pc(mean(h => h[p * 4 + s] ? 0 : 1)));
+  }
+  const T = G.con ? G.con.trump : -1, tb = (title, rows) => `<h3>${title}</h3><table><thead><tr><th></th>${[1, 2, 3].map(p => `<th>${nm[p]}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+  return top ? tb('Who has the highest cards left', top) + tb('Who is out of a suit', none + (T >= 0 ? tr('Trumps left', p => mean(h => pop(h[p * 4 + T])).toFixed(1)) : '')) : '';
+}
+function mine(undo, t) {
+  const show = A.mode === 'help' || A.opt.hint2 || auto || peek, extra = `<div class="row">${peek ? '' : `<button data-do="hint" class="${show ? '' : 'go'}">${show ? 'All the odds' : 'Hint'}</button>`}${undo}${A.mode === 'play' ? autoBtn() : ''}</div>`, ok = G.stage === 'play' ? legal(0) : null;
+  const tail = peek ? oddsHtml() : '';
+  const body = pick => (G.stage === 'bid' ? bidBtns() : G.stage === 'trump' ? suitBtns() : '') + handHtml(ok, pick) + extra + tail;
+  $('act').innerHTML = body();
+  barDraw(0, show && !(ok && ok.reduce((a, m) => a + pop(m), 0) === 1));
+  if (!show) { $('say').innerHTML += `<h2>${G.stage === 'bid' ? 'Your bid' : G.stage === 'trump' ? 'Choose trump' : 'Your card'}</h2>`; return; }
+  const one = ok && ok.reduce((a, m) => a + pop(m), 0) === 1 ? ok.findIndex(m => m) : -1;
+  if (one >= 0) { const k = one * 13 + 31 - Math.clz32(ok[one]); if (A.mode === 'help' && !cam) { G.note = `You play ${RK[k % 13]}${SU[one]}, your only choice.`; return choose(k, true); } $('say').innerHTML = `<button class="go big" data-k="${k}">Play ${RK[k % 13]}${suit(one)}</button><p>Your only choice.</p>`; $('act').innerHTML = body(k); if (auto) timer = setTimeout(() => choose(k), 600); return; }
+  $('say').innerHTML += '<h2>Working it out…</h2>';
+  let last = -1; const began = Date.now(), long = auto ? 4000 : 15000;
+  think(ask(0), long, G.stage === 'bid' ? 6000 : 1500, (r, done) => {
+    if (!r) { $('say').innerHTML = '<h2>These cards can’t all be right</h2><p>Something entered earlier doesn’t fit. Undo and check it.</p>'; return; }
+    if (!r.rows.length || (r.n < 12 && !done)) return;
+    const b = r.rows[0]; adv = b.k; barSet(b.win);
+    const head = G.stage === 'bid' ? label(b.k) + (b.k && b.trump >= 0 ? ` with ${suit(b.trump)}` : '') : G.stage === 'trump' ? `Choose ${suit(b.k)}` : `Play ${RK[b.k % 13]}${suit(b.k / 13 | 0)}`;
+    $('say').innerHTML = `<button class="go big" data-k="${b.k}">${head}</button><div>${r.rows.filter((x, i) => peek || G.stage !== 'play' || !r.rows.slice(0, i).some(y => (y.k / 13 | 0) === (x.k / 13 | 0) && Math.abs(y.v - x.v) < 1e-9)).slice(0, peek ? 99 : 4).map(x => `<div class="opt ${peek ? 'wide' : ''}"><span>${label(x.k)}</span><div><i style="width:${x.win * 100}%"></i></div>${peek ? `<span>${G.stage === 'bid' && !x.k ? '' : x.t.toFixed(1) + ' tricks'}</span>` : ''}<span>${Math.round(x.win * 100)}%</span></div>`).join('')}</div><p>Chance we win the round${peek ? ', and the tricks we take on average' : ''}. ${done ? (r.all ? 'Checked every possible deal.' : `Checked ${r.n} possible deals.`) : `Still checking, ${r.n} deals so far.`}</p>`;
+    if (last !== b.k) { last = b.k; if (G.stage === 'play') document.querySelectorAll('.hand .card').forEach(e => e.classList.toggle('pick', +e.dataset.c === b.k)); else document.querySelectorAll('#act [data-k]').forEach(e => e.classList.toggle('go', +e.dataset.k === b.k)); }
+    if (auto && done) timer = setTimeout(() => choose(b.k), 500);
+  });
+}
+function theirs(p, undo, who) {
+  const w = G.stage === 'bid' ? `What did ${who} bid?` : G.stage === 'trump' ? `Which trump did ${who} choose?` : `What did ${who} play?`;
+  $('say').innerHTML += `<h2>${w}</h2>`;
+  if (G.stage !== 'play') { $('act').innerHTML = (G.stage === 'bid' ? bidBtns() + (Eng.auction(rules(), G.dealer, G.log).mustBid ? '' : '<div class="row"><button data-do="rest">Everyone else passes</button></div>') : suitBtns()) + handHtml(null) + `<div class="row">${undo}</div>`; return; }
+  const gone = G.hand.map((m, s) => m | (G.gone ? G.gone[s] : 0)), no = new Set(); // suits this player has already shown they do not have
+  for (const t of G.tricks) t.cards.forEach((c, i) => { gone[c.s] |= 1 << c.r; if ((t.leader + i & 3) === p && c.s !== t.cards[0].s) no.add(t.cards[0].s); });
+  const t = cur(), led = t && t.cards.length < 4 ? t.cards[0].s : -1, order = led < 0 ? SHOW : [led, ...SHOW.filter(s => s !== led)];
+  const open = order.filter(s => !no.has(s) && gone[s] !== 8191), row = s => `<div class="grid pickall" data-s="${s}">${RK.map((_, i) => 12 - i).filter(r => !(gone[s] >> r & 1)).map(r => cardHtml(s, r)).join('')}</div>`;
+  const first = led >= 0 && open[0] === led && open.length > 1; // they must follow suit, so the other suits wait behind one tap
+  $('act').innerHTML = (first ? row(led) + `<p>Didn’t follow ${SU[led]}?</p><div class="four">${open.slice(1).map(s => `<button data-suit="${s}" aria-label="${['Spades','Hearts','Diamonds','Clubs'][s]}">${suit(s)}</button>`).join('')}</div>` + open.slice(1).map(s => row(s).replace('<div', '<div hidden')).join('') : open.map(row).join('')) + `<div class="row">${undo}</div>`;
+}
+function bot(p, wait) {
+  const began = Date.now(), go = k => { timer = setTimeout(() => choose(k), Math.max(0, wait - (Date.now() - began))); };
+  if (G.stage === 'play') { const l = legal(p), n = l.reduce((a, m) => a + pop(m), 0); if (n === 1) { const s = l.findIndex(m => m); return go(s * 13 + 31 - Math.clz32(l[s])); } }
+  think(ask(p), G.stage === 'play' ? 1800 : 3000, G.stage === 'bid' ? 3000 : 150, (r, done) => { if (done && r && r.rows.length) go(r.rows[0].k); });
+}
+
+// ---- input ----
+const click = e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset;
+  if (d.do === 'hint') { peek = true; draw(); }
+  else if (d.do === 'undo') { peek = false; const past = G.past, s = JSON.parse(past.pop()); for (const k in G) delete G[k]; Object.assign(G, s, { past }); auto = false; draw(); }
+  else if (d.do === 'start') begin();
+  else if (d.do === 'clear') { G.hand = [0, 0, 0, 0]; marks(); }
+  else if (d.do === 'rest') { keep(); G.note = ''; do { G.log.push({ p: turn(), b: 0 }); } while (turn() > 0 && !Eng.auction(rules(), G.dealer, G.log).mustBid); settle(); draw(); }
+  else if (d.first) { G.dealer = +d.first + 3 & 3; draw(); }
+  else if (d.who) {
+    const w = +d.who, b = G.con ? G.con.bid : G.log.filter(l => l.b).pop().b; keep(); G.log = [{ p: w, b }]; G.dealer = w + 3 & 3;
+    if (G.con) { G.con.by = w; G.askBy = false; } else { for (let q = w + 1; q < 4; q++) G.log.push({ p: q, b: 0 }); G.guess = false; } draw();
+  }
+  else if (d.suit) document.querySelectorAll('[data-s]').forEach(x => x.hidden = x.dataset.s !== d.suit);
+  else if (d.do === 'next') round(true);
+  else if (d.do === 'game') { G.score = [0, 0]; round(true); }
+  else if (d.do === 'auto') { auto = !auto; draw(); }
+  else if (d.k !== undefined) { G.note = ''; choose(+d.k); }
+  else if (d.c !== undefined) {
+    const c = +d.c, s = c / 13 | 0, r = c % 13;
+    if (G.stage === 'cards') { if (!e.detail) { mark(c, !(G.hand[s] >> r & 1)); if (held() === 13) begin(); } } // taps are handled by the swipe code
+    else if (G.stage === 'play' && (turn() !== 0 ? A.mode === 'help' : legal(0)[s] >> r & 1)) { G.note = ''; choose(c); }
+  }
+};
+$('act').addEventListener('click', click); $('say').addEventListener('click', click);
+let typed = 0; // suit chosen on the keyboard
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || $('dlg').open) return; const k = e.key.toUpperCase(), go = q => { const b = document.querySelector(q); if (b && !b.disabled) { b.click(); return true; } };
+  if (k === 'BACKSPACE') return go('[data-do=undo]'); if (k === 'ENTER' && document.activeElement === document.body) return go('.big') || go('#say .go') || go('#act .go');
+  if (G.stage === 'bid') return go(`#act [data-k="${k === 'P' ? 0 : { 0: 10, 1: 11, 2: 12, 3: 13 }[k] || k}"]`);
+  const z = 'SHDC'.indexOf(k); if (z >= 0 && k.length === 1) { typed = z; if (G.stage === 'trump') go(`#act [data-k="${z}"]`); else go(`[data-suit="${z}"]`); return; }
+  const i = '23456789TJQKA'.indexOf(k === '0' ? 'T' : k); if (i < 0 || k.length !== 1) return;
+  if (G.stage === 'cards') { mark(typed * 13 + i, !(G.hand[typed] >> i & 1)); if (held() === 13) begin(); }
+  else if (G.stage === 'play') { const t = cur(), led = t && t.cards.length < 4 ? t.cards[0].s : typed, open = q => document.querySelector(`#act [data-c="${q * 13 + i}"]:not(:disabled)`)?.offsetParent; const q = open(led) ? led : typed; if (open(q)) go(`#act [data-c="${q * 13 + i}"]`); }
+});
+const mode = m => { A.mode = m; G = A[m]; auto = false; if (m === 'play' && G.stage === 'cards') round(false); else draw(); };
+$('mHelp').onclick = () => mode('help'); $('mPlay').onclick = () => mode('play');
+$('gear').onclick = () => { const o = A.opt; $('oDir').value = o.dir; $('oTarget').value = o.target; $('oOne').checked = o.one; $('oForce').checked = o.force; $('oHint').checked = !!o.hint2; $('oBar').checked = o.bar !== false; stop(); $('dlg').showModal(); };
+$('dlg').addEventListener('change', () => { A.opt = { dir: $('oDir').value, target: +$('oTarget').value, one: $('oOne').checked, force: $('oForce').checked, hint2: $('oHint').checked, bar: $('oBar').checked }; });
+$('dlg').addEventListener('close', () => { if (G.stage === 'bid' && Eng.auction(rules(), G.dealer, G.log).turn < 0) G.log = []; draw(); });
+$('bClose').onclick = () => $('dlg').close();
+$('bRound').onclick = () => { round(false); $('dlg').close(); };
+$('bGame').onclick = () => { G.score = [0, 0]; round(false); $('dlg').close(); };
+// ---- camera: reads the round from a phone held up to it ----
+let cam = null, camOk = !!navigator.mediaDevices?.getUserMedia; // cam: { stream, worker, track }
+const camSay = t => { if ($('cSay').textContent !== t) $('cSay').textContent = t; };
+const camErr = t => { $('cErr').textContent = t; $('cErr').hidden = !t; };
+let readerUrl = null;
+async function camOn(id) {
+  camErr(''); $('cOn').disabled = true; let stream;
+  try { sessionStorage.setItem('tarneebCam', '1'); } catch {} // allowing the camera can reload the page
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 1920 }, height: { ideal: 1080 }, ...(id ? { deviceId: { exact: id } } : { facingMode: { ideal: 'environment' } }) } }); }
+  catch (e) { $('cOn').disabled = false; setTimeout(() => { try { sessionStorage.removeItem('tarneebCam'); } catch {} camErr(e.name === 'NotFoundError' ? 'No camera was found on this device.' : e.name === 'NotReadableError' ? 'Another app is using the camera. Close it and try again.' : 'The camera is blocked. Allow the camera for this page in your browser, then try again.'); }, 1500); return; }
+  try { sessionStorage.removeItem('tarneebCam'); } catch {}
+  const me = cam = { stream, worker: null, track: null, lost: 0, n: 0 }; const v = $('vid'); v.srcObject = stream; stream.getVideoTracks()[0].onended = () => cam === me && camOff();
+  $('cOn').hidden = true; $('cOn').disabled = false; $('live').hidden = false; camSay('Getting ready…');
+  navigator.mediaDevices.enumerateDevices().then(d => { me.all = d.filter(x => x.kind === 'videoinput').map(x => x.deviceId); $('cNext').hidden = me.all.length < 2; }).catch(() => {});
+  try { readerUrl ||= URL.createObjectURL(new Blob(await Promise.all(['reader-weights.js', 'reader.js'].map(f => fetch(f).then(x => { if (!x.ok) throw 0; return x.text(); }))), { type: 'text/javascript' })); me.worker = new Worker(readerUrl); }
+  catch { if (cam === me) { camOff(); camErr('The camera reader could not load. Reload the page to try again.'); } return; }
+  if (cam !== me) return me.worker.terminate();
+  keep(); const past = G.past; round(false); G.past = past; A.opt.dir = 'ccw'; me.track = Track.make((d, l) => Eng.auction(rules(), d, l)); draw();
+  const shoot = async () => { if (cam !== me) return; if (v.readyState < 2 || document.hidden) return setTimeout(shoot, 200); try { const pic = await createImageBitmap(v); me.at = Date.now(); me.worker.postMessage({ pic, n: me.track.state().hand.length }, [pic]); } catch { setTimeout(shoot, 300); } };
+  me.worker.onmessage = ({ data }) => { if (cam !== me) return; try { seen(me, data); } finally { setTimeout(shoot, Math.max(0, 130 - (Date.now() - me.at))); } };
+  me.worker.onerror = e => { e.preventDefault(); if (cam === me) { camOff(); camErr('The camera reader stopped working. Start the camera again.'); } };
+  shoot();
+}
+function seen(me, { q, w, h, read }) {
+  $('line').setAttribute('viewBox', `0 0 ${w} ${h}`); $('quad').setAttribute('points', q ? q.map(p => p.join()).join(' ') : '');
+  if (!q) { if (++me.lost > 4) camSay('Point the camera at the phone. The whole screen should be in the picture.'); return; }
+  me.lost = 0; const tall = Math.hypot(q[3][0] - q[0][0], q[3][1] - q[0][1]);
+  if (G.stage !== 'cards') { me.n = 0; camSay('Reading the phone. Keep it in view.'); } else if (++me.n > 12) camSay(tall < 430 ? 'Move the phone closer.' : 'Looking for your cards. Hold still and avoid glare.'); else camSay('Found the phone.');
+  const { past, ...now } = G, was = JSON.stringify(now); if (!me.track.feed(G, read)) return;
+  past.push(was); if (past.length > 80) past.shift(); G.note = '';
+  if (G.stage === 'bid' && Eng.auction(rules(), G.dealer, G.log).thrown) { G.log = []; G.stage = 'cards'; G.hand = [0, 0, 0, 0]; G.note = 'Everyone passed. Waiting for new cards.'; }
+  if (G.stage === 'play' && G.tricks.length + (G.miss || 0) === 13 && cur().cards.length === 4) finish();
+  draw();
+}
+function camOff() { const c = cam; cam = null; if (c) { c.stream.getTracks().forEach(t => t.stop()); c.worker?.terminate(); } $('vid').srcObject = null; $('quad').setAttribute('points', ''); $('live').hidden = true; $('cOn').hidden = false; }
+$('cOn').onclick = () => camOn(); $('cOff').onclick = () => { camOff(); draw(); };
+$('cNext').onclick = () => { const all = cam.all, id = cam.stream.getVideoTracks()[0].getSettings().deviceId; camOff(); camOn(all[(all.indexOf(id) + 1) % all.length]); };
+addEventListener('pagehide', () => cam && camOff());
+(async () => { try { const p = await window.claude?.use?.('permissions'); if (camOk && p && await p.state('camera') === 'unavailable') { $('cOn').hidden = true; camErr('The Claude app blocks the camera. Copy this page’s link and paste it into Chrome, Edge or Safari to use it.'); } } catch {} })();
+try { if (sessionStorage.getItem('tarneebCam')) { sessionStorage.removeItem('tarneebCam'); camErr('If you allowed the camera, press the button once more to start.'); } } catch {}
+
+function boot(d) {
+  let s = d && d.help ? d : null; if (!s) try { s = JSON.parse(localStorage.getItem('tarneeb1')); } catch {}
+  if (s && s.help && s.play && s.opt) A = s; mode(A.mode === 'play' ? 'play' : 'help');
+}
+const hot = window.claude?.hot; hot?.snapshot?.(() => A); hot?.ready ? hot.ready(boot) : boot(hot?.data);
+}</script></body></html>
